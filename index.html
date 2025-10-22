@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DASHBOARD PRESSEL2 — Tempo Real</title>
+
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #151823;
+      --muted: #8b93a7;
+      --text: #e5e7ef;
+      --ok: #26d981;
+      --bad: #ff6b6b;
+    }
+    body {
+      margin:0; padding:20px;
+      background:var(--bg); color:var(--text);
+      font:15px/1.45 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell;
+    }
+    h1 { margin-bottom:10px; }
+    pre {
+      background:var(--card);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:10px;
+      padding:14px;
+      white-space:pre-wrap;
+      word-break:break-word;
+      max-height:80vh;
+      overflow-y:auto;
+      font:14px/1.5 ui-monospace, monospace;
+    }
+    .status { font-size:13px; color:var(--muted); margin-bottom:10px; }
+  </style>
+</head>
+<body>
+  <h1>📊 PRESSEL2 — Leads em Tempo Real</h1>
+  <div class="status" id="statusText">Conectando ao Supabase Realtime...</div>
+  <pre id="logBox">Aguardando eventos...</pre>
+
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <script>
+    // ⚙️ Configuração Supabase
+    const SUPABASE_URL = "https://atexvoxukvaqittpqkov.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0ZXh2b3h1a3ZhcWl0dHBxa292Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA1NTYyNjAsImV4cCI6MjA3NjEzMjI2MH0.HptK9KRkqkSQL3jrwAwH0rOSDGhlXOTwGwGqjwNgtU4";
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const statusText = document.getElementById("statusText");
+    const logBox = document.getElementById("logBox");
+
+    // Mostra logs no painel
+    function appendLog(msg) {
+      logBox.textContent += msg + "\n";
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    async function startRealtime() {
+      // Carrega registros recentes
+      const { data, error } = await supabase
+        .from("PRESSEL2")
+        .select("*")
+        .order("timestamp_iso", { ascending: false })
+        .limit(20);
+
+      if (error) {
+        statusText.textContent = "❌ Erro ao carregar dados iniciais.";
+        console.error(error);
+        return;
+      }
+
+      logBox.textContent = "";
+      data.reverse().forEach(row => {
+        appendLog(`🟢 ${row.op || "?"} | ${row.data || ""} ${row.hora || ""} | ${row.dispositivo || ""} | ${row.utm_campaign || "-"} | ${row.destino || ""}`);
+      });
+
+      statusText.textContent = "✅ Conectado. Atualizando em tempo real...";
+
+      // Escuta novos INSERTs em tempo real
+      supabase
+        .channel("pressel2-realtime")
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "PRESSEL2" },
+          (payload) => {
+            const r = payload.new;
+            appendLog(`➕ ${r.op || "?"} | ${r.data || ""} ${r.hora || ""} | ${r.dispositivo || ""} | ${r.utm_campaign || "-"} | ${r.destino || ""}`);
+          }
+        )
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            console.log("Realtime conectado à tabela PRESSEL2.");
+          }
+        });
+    }
+
+    startRealtime();
+  </script>
+</body>
+</html>
